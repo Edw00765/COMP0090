@@ -46,6 +46,27 @@ def plot_results(output_dir: Path, fits: list[dict], summary: list[dict]) -> Non
     axis.legend()
     _save(figure, output_dir, "task_a_fit")
 
+    # Compare both gradient quantities at a fixed measurement batch size.
+    a_rows = sorted(
+        [
+            row for row in summary
+            if row["task"] == "A" and row["minibatch_size"] == 16
+        ],
+        key = lambda row: row["step"],
+    )
+
+    steps = [row["step"] for row in a_rows]
+    gradient_norms =  [row["full_gradient_norm_mean"] for row in a_rows]
+    noise_rms = np.sqrt([row["measured_noise_mean"] for row in a_rows])
+
+    figure, axis = plt.subplots(figsize=(6.5, 4))
+    axis.semilogy(steps, gradient_norms, "o-", label="Full gradient norm")
+    axis.semilogy(steps, noise_rms, "s-", label="Miniabtch noise RMS")
+    axis.set(xlabel="SGD update", ylabel="gradient magnitude",
+             title="A: gradient and smapling noise (batch size 16)")
+    axis.legend()
+    _save(figure, output_dir, "task_a_gradient_diagnostics")
+
     # Compare both B conditions at every configured minibatch size.
     b_rows = [row for row in summary if row["task"] == "B"]
     sizes = sorted({row["minibatch_size"] for row in b_rows})
