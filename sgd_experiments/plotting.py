@@ -1,4 +1,5 @@
 """The two report figures needed for proposal Tasks A and B."""
+"""Also added figures for Task C"""
 
 from collections import defaultdict
 from pathlib import Path
@@ -103,3 +104,57 @@ def plot_results(output_dir: Path, fits: list[dict], summary: list[dict]) -> Non
             for axis in list(axes.flat)[len(sizes):]:
                 axis.set_visible(False)
             _save(figure, output_dir, "task_b_noise", pdf)
+
+def make_c_figure(x, masks, sensitivities, summary):
+    
+    #Show where conflicts are assigned and how noise scales with batch size.
+    colours = {"centre": "#006C86", "edge": "#BA481C"}
+    markers = {"centre": "o", "edge": "s"}
+    fig = Figure(figsize=(10.4, 4.3), layout="constrained")
+    left, right = fig.subplots(1, 2)
+    grid = x[:, 0].numpy()
+    mean_sensitivity = sensitivities.mean(dim=0).numpy()
+    if len(sensitivities) > 1:
+        sd = sensitivities.std(dim=0).numpy()
+        left.fill_between(grid, mean_sensitivity - sd, mean_sensitivity + sd,
+                          color="#B7C5D3", alpha=0.33, linewidth=0)
+    left.plot(grid, mean_sensitivity, color="#748394", linewidth=1.35, zorder=1)
+    for condition, mask in masks.items():
+        colour = colours[condition]
+        marker = markers[condition]
+        selected = mask.numpy()
+        left.scatter(grid[selected], mean_sensitivity[selected], s=15, color=colour,
+                     marker=marker, label=f"{condition.title()} ({int(mask.sum())} pairs)")
+        group = summary[summary["condition"] == condition].sort_values("minibatch_size")
+        sizes = group["minibatch_size"].to_numpy()
+        right.plot(sizes, group["predicted_noise_mean"], color=colour,
+                   label=f"{condition.title()} prediction")
+        right.errorbar(sizes, group["measured_noise_mean"],
+                       yerr=group["measured_noise_std"].fillna(0).to_numpy(),
+                       color=colour, fmt=marker, mfc="white", capsize=3,
+                       label=f"{condition.title()} measured")
+
+    left.set(title="Prediction sensitivity", xlabel="Runge input $x$",
+             ylabel=r"Mean squared Jacobian norm $\|J_i\|_2^2$")
+    right.set(title="Noise at the shared minimum", xlabel="Minibatch size $m$",
+              ylabel=r"Gradient noise $V_m$", xscale="log", yscale="log")
+    sizes = sorted(summary["minibatch_size"].unique())
+    right.set_xticks(sizes, labels=[str(m) for m in sizes])
+    right.minorticks_off()
+    for axis in (left, right):
+        axis.grid(axis="y", alpha=0.2)
+        axis.spines[["top", "right"]].set_visible(False)
+        axis.legend(frameon=False, fontsize=8.5)
+    if len(sensitivities) > 1:
+        fig.supxlabel(
+            f"Means across {len(sensitivities)} paired seeds. Shading and error bars show one sample SD.",
+            fontsize=9, color="#465364",
+        )
+    return fig
+
+
+def plot_c_results(output_dir: Path, x, masks, sensitivities, summary) -> None:
+    
+    #Save the two-panel C figure as a vector PDF.
+    figure = make_c_figure(x, masks, sensitivities, summary)
+    figure.savefig(output_dir / "task_c_noise.pdf")
