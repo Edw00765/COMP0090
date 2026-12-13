@@ -240,7 +240,7 @@ def main() -> None:
     args = parser.parse_args()
     output_dir = args.output_dir
     if output_dir is None:
-        output_dir = Path("results") / f"run_{datetime.now():%Y%m%d_%H%M%S_%f}"
+        output_dir = Path("results") / f"b_run_{datetime.now():%Y%m%d_%H%M%S_%f}"
     try:
         run(DEFAULT_CONFIG, output_dir)
     except (ValueError, FileExistsError) as error:
