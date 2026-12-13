@@ -1,4 +1,4 @@
-"""Experiment C. Move the same 32 conflicts and predict minibatch noise."""
+"""Experiment C. Move the same 32 conflicting labels and predict minibatch noise."""
 
 import argparse
 import csv
@@ -27,10 +27,7 @@ from sgd_experiments.core_model import (
     shared_minimum_datasets,
 )
 
-# Save next to C.py regardless of the terminal working directory.
-RESULTS_DIR = Path(__file__).resolve().parent / "results"
-# Older A/B runs may be in the results folder at the project root.
-LEGACY_RESULTS_DIR = Path(__file__).resolve().parents[1] / "results"
+# Use a separate random seed offset for Experiment C sampling.
 SAMPLING_SEED_OFFSET = 4_000_000
 
 
@@ -433,9 +430,8 @@ def latest_ab_dir(config, results_dir=None):
     """Select a completed default A/B run. Explicit --ab-dir always takes priority."""
     # The original B.py used the terminal working directory. VS Code may
     # launch it from the repository root or from the folder of the script.
-    roots = ([Path(results_dir)] if results_dir is not None else
-             [RESULTS_DIR, LEGACY_RESULTS_DIR])
-    folders = [folder for root in roots for folder in (root / "ab", *root.glob("run_*"))]
+    roots = [Path(results_dir) if results_dir is not None else Path("results")]
+    folders = [folder for root in roots for folder in (root / "ab", *root.glob("b_run_*"))]
     candidates = [folder for folder in folders if complete_ab_run(folder, config)]
     if not candidates:
         raise FileNotFoundError(
@@ -456,7 +452,9 @@ def main():
     parser.add_argument("--save-config", action="store_true",
                         help="Optionally write config.json alongside the results.")
     args = parser.parse_args()
-    output_dir = args.output_dir or RESULTS_DIR / f"c_run_{datetime.now():%Y%m%d_%H%M%S_%f}"
+    output_dir = args.output_dir
+    if output_dir is None:
+        output_dir = Path("results") / f"c_run_{datetime.now():%Y%m%d_%H%M%S_%f}"
     try:
         ab_dir = args.ab_dir or latest_ab_dir(DEFAULT_CONFIG)        
         summary = run(DEFAULT_CONFIG, ab_dir, output_dir, make_plots=not args.no_plots,

@@ -235,7 +235,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Run Tasks A and B from the SGD experiment proposal.")
     parser.add_argument(
         "--output-dir", type=Path,
-        help="Explicit output directory; defaults to a new timestamped folder inside results/.",
+        help="Explicit output directory; efaults to sgd_experiments/results/b_run_<timestamp>.",
     )
     args = parser.parse_args()
     output_dir = args.output_dir
