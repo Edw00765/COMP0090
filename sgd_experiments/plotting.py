@@ -159,3 +159,92 @@ def plot_c_results(output_dir: Path, x, masks, sensitivities, summary) -> None:
     #Save the two-panel C figure as a vector PDF.
     figure = make_c_figure(x, masks, sensitivities, summary)
     figure.savefig(output_dir / "task_c_noise.pdf")
+
+
+D_COLOURS = {"individual_votes": "#BA481C", "mean_labels": "#006C86"}
+D_NAMES = {"individual_votes": "Individual votes", "mean_labels": "Agreeing (mean) labels"}
+
+
+def _d_style(axis, sizes) -> None:
+    axis.set_xscale("log")
+    axis.set_xticks(sizes, labels=[str(m) for m in sizes])
+    axis.minorticks_off()
+    axis.grid(axis="y", alpha=0.2)
+    axis.spines[["top", "right"]].set_visible(False)
+    axis.legend(frameon=False, fontsize=8.5)
+
+
+# D, main figure: noise against batch size at the minimum, individual votes vs agreeing labels
+# on the same records. Votes give clear noise; agreeing labels give zero.
+def plot_d_noise(output_dir: Path, summary) -> None:
+    fig = Figure(figsize=(5.6, 4.3), layout="constrained")
+    axis = fig.subplots()
+    for condition, colour in D_COLOURS.items():
+        group = summary[summary["condition"] == condition].sort_values("minibatch_size")
+        axis.errorbar(group["minibatch_size"], group["measured_noise_mean"],
+                      yerr=group["measured_noise_std"].fillna(0).to_numpy(), color=colour,
+                      fmt="o-", mfc="white", capsize=3, label=D_NAMES[condition])
+    axis.set(title="Gradient noise at the minimum", xlabel="Minibatch size $m$", ylabel=r"Gradient noise $V_m$")
+    _d_style(axis, sorted(summary["minibatch_size"].unique()))
+    seeds = int(summary["n_seeds"].max())
+    fig.supxlabel(f"Same photos and records in both conditions. Mean ± 1 SD over {seeds} head initialisations.",
+                  fontsize=8.5, color="#465364")
+    fig.savefig(output_dir / "task_d_noise.pdf")
+
+
+# D, appendix figure: individual votes on log-log axes, measured vs the closed-form value.
+# This only checks the measurement code (the match holds by maths at an exact fit).
+def plot_d_noise_appendix(output_dir: Path, summary) -> None:
+    fig = Figure(figsize=(5.6, 4.3), layout="constrained")
+    axis = fig.subplots()
+    group = summary[summary["condition"] == "individual_votes"].sort_values("minibatch_size")
+    colour = D_COLOURS["individual_votes"]
+    axis.plot(group["minibatch_size"], group["predicted_noise_mean"], color=colour, label="Closed form")
+    axis.errorbar(group["minibatch_size"], group["measured_noise_mean"],
+                  yerr=group["measured_noise_std"].fillna(0).to_numpy(), color=colour,
+                  fmt="o", mfc="white", capsize=3, label="Measured (minibatch draws)")
+    axis.set(title="Individual votes: measured vs closed form", xlabel="Minibatch size $m$",
+             ylabel=r"Gradient noise $V_m$", yscale="log")
+    _d_style(axis, sorted(summary["minibatch_size"].unique()))
+    fig.savefig(output_dir / "task_d_noise_appendix.pdf")
+
+
+# D, per-photo figure: each photo's noise against its vote split p, coloured by ||J||^2.
+# Unanimous photos (p = 0 or 1) give zero; only split photos give noise. Averaged over seeds.
+def plot_d_per_image(output_dir: Path, per_image) -> None:
+    photos = per_image.groupby("cifar_index")[["p", "measured_contribution", "jacobian_sq_norm"]].mean()
+    fig = Figure(figsize=(5.8, 4.3), layout="constrained")
+    axis = fig.subplots()
+    points = axis.scatter(photos["p"], photos["measured_contribution"], c=photos["jacobian_sq_norm"],
+                          cmap="viridis", s=16, alpha=0.85)
+    axis.set(title="Which photos make the noise", xlabel="Share of people who said cat, $p_i$",
+             ylabel="Photo's gradient noise (per vote)", xlim=(-0.03, 1.03))
+    axis.spines[["top", "right"]].set_visible(False)
+    axis.grid(axis="y", alpha=0.2)
+    fig.colorbar(points, ax=axis, label=r"Model sensitivity $\|J_i\|_2^2$")
+    fig.savefig(output_dir / "task_d_per_image.pdf")
+
+
+# D, example photos: top row unanimous, bottom row split, with the share of people who said "cat".
+def plot_d_examples(output_dir: Path, examples: list[dict]) -> None:
+    rows = [[e for e in examples if e["unanimous"]], [e for e in examples if not e["unanimous"]]]
+    columns = max(len(row) for row in rows)
+    fig = Figure(figsize=(1.7 * columns, 4.5), layout="constrained")
+    axes = fig.subplots(2, columns, squeeze=False)
+    for row_axes, row, heading in zip(axes, rows, ("Everyone agreed", "People disagreed")):
+        for axis, example in zip(row_axes, row):
+            axis.imshow(example["image"], interpolation="nearest")
+            axis.set_title(f"{example['p']:.0%} cat\n({example['cat_votes']}/{example['votes']} votes)", fontsize=9)
+            axis.set_xlabel(f"official: {example['label']}", fontsize=8, color="#465364")
+        for axis in row_axes:
+            axis.set_xticks([])
+            axis.set_yticks([])
+        row_axes[0].set_ylabel(heading, fontsize=10)
+    fig.savefig(output_dir / "task_d_examples.pdf")
+
+
+def plot_d_results(output_dir: Path, summary, per_image, examples) -> None:
+    plot_d_noise(output_dir, summary)
+    plot_d_noise_appendix(output_dir, summary)
+    plot_d_per_image(output_dir, per_image)
+    plot_d_examples(output_dir, examples)
