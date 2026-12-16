@@ -1,6 +1,3 @@
-"""The two report figures needed for proposal Tasks A and B."""
-"""Also added figures for Task C"""
-
 from collections import defaultdict
 from pathlib import Path
 
@@ -21,6 +18,12 @@ def _save(figure, output_dir: Path, name: str, pdf: PdfPages | None = None) -> N
     else:
         pdf.savefig(figure)
     plt.close(figure)
+
+
+def _save_pair(figure, path):
+    path = Path(path)
+    figure.savefig(path)
+    figure.savefig(path.with_suffix(".png"), dpi=160)
 
 
 def _group_bands(rows: list[dict], x_key: str, y_key: str):
@@ -48,7 +51,6 @@ def plot_results(output_dir: Path, fits: list[dict], summary: list[dict]) -> Non
     axis.legend()
     _save(figure, output_dir, "task_a_fit")
 
-    # Compare both gradient quantities at a fixed measurement batch size.
     a_rows = sorted(
         [
             row for row in summary
@@ -69,7 +71,6 @@ def plot_results(output_dir: Path, fits: list[dict], summary: list[dict]) -> Non
     axis.legend()
     _save(figure, output_dir, "task_a_gradient_diagnostics")
 
-    # Compare both B conditions at every configured minibatch size.
     b_rows = [row for row in summary if row["task"] == "B"]
     sizes = sorted({row["minibatch_size"] for row in b_rows})
     with PdfPages(output_dir / "task_b_noise.pdf") as pdf:
@@ -106,9 +107,8 @@ def plot_results(output_dir: Path, fits: list[dict], summary: list[dict]) -> Non
                 axis.set_visible(False)
             _save(figure, output_dir, "task_b_noise", pdf)
 
+
 def make_c_figure(x, masks, sensitivities, summary):
-    
-    #Show where conflicts are assigned and how noise scales with batch size.
     colours = {"centre": "#006C86", "edge": "#BA481C"}
     markers = {"centre": "o", "edge": "s"}
     fig = Figure(figsize=(10.4, 4.3), layout="constrained")
@@ -155,10 +155,31 @@ def make_c_figure(x, masks, sensitivities, summary):
 
 
 def plot_c_results(output_dir: Path, x, masks, sensitivities, summary) -> None:
-    
-    #Save the two-panel C figure as a vector PDF.
     figure = make_c_figure(x, masks, sensitivities, summary)
     figure.savefig(output_dir / "task_c_noise.pdf")
+
+
+def plot_c2_results(path, summary):
+    plot = Figure(figsize=(6.4, 4.1), layout="constrained")
+    ax = plot.subplots()
+    styles = [("inactive", "#09736b", "s"), ("active", "#bd501e", "o")]
+    for gate, colour_code, marker in styles:
+        gate_stats = summary[summary.condition == gate].sort_values("minibatch_size")
+        sizes = gate_stats.minibatch_size
+        ax.plot(sizes, gate_stats.predicted_noise_mean, color=colour_code, lw=1.5,
+                label=f"{gate.title()} | theory")
+        ax.errorbar(sizes, gate_stats.measured_noise_mean, yerr=gate_stats.measured_noise_std.fillna(0),
+                    color=colour_code, fmt=marker, mfc="white", capsize=3,
+                    label=f"{gate.title()} | measured")
+    ax.set(xscale="log", xlabel="Minibatch size m", ylabel="Gradient noise V(m)",
+           title="C2   A conflict behind a closed ReLU has zero gradient noise")
+    ax.set_xticks(sizes, labels=[str(size) for size in sizes])
+    ax.minorticks_off()
+    ax.spines[["top", "right"]].set_visible(False)
+    ax.grid(axis="y", alpha=.2)
+    ax.legend(frameon=False, fontsize=9)
+    plot.supxlabel("The model is fixed. Error bars show one SD over sampling seeds.", fontsize=9)
+    plot.savefig(path)
 
 
 D_COLOURS = {"individual_votes": "#BA481C", "mean_labels": "#006C86"}
@@ -174,8 +195,6 @@ def _d_style(axis, sizes) -> None:
     axis.legend(frameon=False, fontsize=8.5)
 
 
-# D, main figure: noise against batch size at the minimum, individual votes vs agreeing labels
-# on the same records. Votes give clear noise; agreeing labels give zero.
 def plot_d_noise(output_dir: Path, summary) -> None:
     fig = Figure(figsize=(5.6, 4.3), layout="constrained")
     axis = fig.subplots()
@@ -192,8 +211,6 @@ def plot_d_noise(output_dir: Path, summary) -> None:
     fig.savefig(output_dir / "task_d_noise.pdf")
 
 
-# D, appendix figure: individual votes on log-log axes, measured vs the closed-form value.
-# This only checks the measurement code (the match holds by maths at an exact fit).
 def plot_d_noise_appendix(output_dir: Path, summary) -> None:
     fig = Figure(figsize=(5.6, 4.3), layout="constrained")
     axis = fig.subplots()
@@ -209,8 +226,6 @@ def plot_d_noise_appendix(output_dir: Path, summary) -> None:
     fig.savefig(output_dir / "task_d_noise_appendix.pdf")
 
 
-# D, per-photo figure: each photo's noise against its vote split p, coloured by ||J||^2.
-# Unanimous photos (p = 0 or 1) give zero; only split photos give noise. Averaged over seeds.
 def plot_d_per_image(output_dir: Path, per_image) -> None:
     photos = per_image.groupby("cifar_index")[["p", "measured_contribution", "jacobian_sq_norm"]].mean()
     fig = Figure(figsize=(5.8, 4.3), layout="constrained")
@@ -225,7 +240,6 @@ def plot_d_per_image(output_dir: Path, per_image) -> None:
     fig.savefig(output_dir / "task_d_per_image.pdf")
 
 
-# D, example photos: top row unanimous, bottom row split, with the share of people who said "cat".
 def plot_d_examples(output_dir: Path, examples: list[dict]) -> None:
     rows = [[e for e in examples if e["unanimous"]], [e for e in examples if not e["unanimous"]]]
     columns = max(len(row) for row in rows)
@@ -248,3 +262,140 @@ def plot_d_results(output_dir: Path, summary, per_image, examples) -> None:
     plot_d_noise_appendix(output_dir, summary)
     plot_d_per_image(output_dir, per_image)
     plot_d_examples(output_dir, examples)
+
+
+VOTE_NAMES = {"exact": "MSE, exact fit", "imperfect": "MSE, imperfect fit",
+         "binary": "Binary cross-entropy", "softmax": "Ten-class cross-entropy"}
+BLUE, RUST, TEAL, GREY = "#1E5982", "#BE4E20", "#006878", "#425363"
+
+
+def _vote_axis(ax):
+    ax.spines[["top", "right"]].set_visible(False)
+    ax.grid(axis="y", alpha=.21)
+    ax.tick_params(labelsize=9)
+
+
+def plot_vote_results(folder, summary, photos, *, synthetic=False):
+    tag = ("Synthetic test   /   " if synthetic else "") + folder.name
+    batch_sizes = sorted({row["batch_size"] for row in summary})
+    modes = sorted({r["regime"] for r in summary})
+    fig = Figure(figsize=(9, 3.5*len(modes)+.6), layout="constrained")
+    fig.suptitle(tag + "   /   Noise at a shared minimum", weight="bold", fontsize=14)
+    axes = fig.subplots(len(modes), 2, squeeze=False)
+    for (left, right), mode in zip(axes, modes):
+        rows = sorted((row for row in summary if row["regime"] == mode), key=lambda row: row["batch_size"])
+
+        def get(name):
+            return np.array([r[name] for r in rows])
+
+        def errors(name):
+            return np.nan_to_num(get(name + "_sd"), nan=0.)
+
+        m = get("batch_size")
+        for key, label, c, marker in [("V_vote","Individual votes",RUST,"o"),
+                                      ("V_mean","Mean labels",BLUE,"s")]:
+            left.errorbar(m, get(key+"_avg"), yerr=errors(key), color=c, marker=marker,
+                          markersize=5, lw=1.4, mfc="white", capsize=3, label=label)
+        left.set_title(VOTE_NAMES[mode], loc="left", size=11, weight="bold")
+        left.set_ylabel(r"Measured noise $V_m$")
+        right.set_title("Vote noise minus mean-label noise", loc="left", size=11, weight="bold")
+        right.plot(m, get("gap_predicted_avg"), color=GREY, label="Theory", lw=1.6)
+        gap, err = get("gap_measured_avg"), errors("gap_measured")
+        right.errorbar(m, gap, yerr=err, capsize=3, color=TEAL, ls="none",
+                       mfc="white", mew=1.6, marker="o", label="Paired estimate")
+        right.set_ylabel(r"Noise difference $\Delta V_m$")
+        if (gap - err > 0).all() and (get("gap_predicted_avg")>0).all():
+            right.set_yscale("log", base=2)
+        for ax in (left, right):
+            _vote_axis(ax)
+            ax.set_xscale("log", base=2)
+            ax.set_xticks(batch_sizes, [str(i) for i in batch_sizes])
+            ax.set_xlim(.68, 100)
+            ax.set_xlabel("Minibatch size")
+            ax.legend(frameon=False, loc="upper right", fontsize=9)
+    n = summary[0]["n_seeds"]
+    fig.supxlabel(f"Mean and 1 SD across {n} paired seeds" if n > 1 else "One paired seed",
+                  fontsize=9, color=GREY)
+    _save_pair(fig, folder / "noise_gap.pdf")
+
+    fig = Figure(figsize=(max(6.5,4.8*len(modes)+.5), 4.7), layout="constrained")
+    fig.suptitle(tag + "   /   Within-image vote variation", fontsize=13, weight="bold")
+    for mode, ax in zip(modes, fig.subplots(1, len(modes), squeeze=False)[0]):
+        parts = [r for r in photos if r["regime"] == mode]
+        x = np.array([r["local_predicted"] for r in parts])
+        y = np.array([r["local_measured"] for r in parts])
+        lim = max(1e-10, x.max(), y.max()) * 1.04
+        ax.plot([0,lim], [0,lim], color=GREY, lw=1, ls="--", label="Equality")
+        ax.scatter(x, y, alpha=.45, edgecolors="none", color=TEAL, s=12)
+        ax.set(xlim=(-.025*lim,lim), ylim=(-.025*lim,lim), xlabel="Predicted within-image variance",
+               ylabel="Sampled within-image variance")
+        ax.set_title(VOTE_NAMES[mode], loc="left", size=11, weight="bold")
+        _vote_axis(ax)
+        ax.legend(frameon=False, fontsize=9)
+    fig.supxlabel("Each point is one image and seed. Centred at the image mean gradient.",
+                  fontsize=8, color=GREY, wrap=True)
+    _save_pair(fig, folder / "per_image.pdf")
+
+
+def plot_d3_results(summary, path, synthetic):
+    sizes = [row["minibatch_size"] for row in summary]
+    chart = Figure(figsize=(6.6, 4.4), layout="constrained")
+    ax = chart.subplots()
+    styles = [
+        ("full", "Hidden weights + readout", "#AD4925", "s"),
+        ("readout", "Readout only", "#006878", "o"),
+    ]
+    for scope, label, colour, marker in styles:
+        predicted = [row[f"{scope}_predicted_gap_mean"] for row in summary]
+        observed = [row[f"{scope}_gap_mean"] for row in summary]
+        ax.plot(sizes, predicted, color=colour, label=label)
+        ax.scatter(sizes, observed, marker=marker, facecolor="white", edgecolor=colour,
+                   linewidth=1.6, s=44, zorder=3)
+
+    if all(row["readout_gap_mean"] > 0 and row["full_gap_mean"] > 0 for row in summary):
+        ax.set_yscale("log")
+    ax.set_xscale("log", base=2)
+    ax.set_xticks(sizes, labels=[str(m) for m in sizes])
+    prefix = "Synthetic test   /   " if synthetic else ""
+    ax.set(xlabel="Minibatch size", ylabel="Vote noise minus mean-label noise",
+           title=prefix + "Parameter choice at a shared minimum")
+    ax.grid(axis="y", alpha=0.25)
+    ax.spines[["top", "right"]].set_visible(False)
+    ax.legend(frameon=False)
+    chart.supxlabel("Lines show predictions. Markers show measured means across seeds.", fontsize=9)
+    _save_pair(chart, path)
+
+
+def plot_e_results(path, regime, mean, sd, tau, n_seeds, synthetic):
+    chart = Figure(figsize=(9.4, 4.1), layout="constrained")
+    axes = chart.subplots(1, 2)
+    chart.suptitle(("Synthetic test   /   " if synthetic else "") + f"E   /   SGD from the shared minimum   ·   {regime.capitalize()} fit",
+                 fontsize=14, fontweight="bold")
+    updates = np.arange(len(mean))
+    for pair, (axis, title) in enumerate(zip(axes, ("Mean labels", "Individual votes"))):
+        axis.set_title(title, loc="left", fontsize=11, fontweight="bold")
+        axis.axvspan(tau, updates[-1], color="#f2f2ec")
+        axis.axvline(tau, color="#7b858f", lw=0.9, ls=":")
+        for schedule, (name, colour) in enumerate(zip(("Constant", "Linear decay"), ("#1e5982", "#be4e20"))):
+            curve, error_band = mean[:, 2 * pair + schedule], sd[:, 2 * pair + schedule]
+            if n_seeds > 1:
+                axis.fill_between(updates, np.maximum(0, curve - error_band), curve + error_band,
+                                  color=colour, lw=0, alpha=0.15)
+            axis.plot(updates, curve, label=name, color=colour, lw=1.15, ls="-" if schedule == 0 else "--")
+        if np.max(mean[:, 2 * pair:2 * pair + 2]) < 1e-20:
+            axis.set_ylim(0, 1e-18)
+            axis.text(.04, .62, "Below plotting resolution\n(mean excess < 10⁻²⁰)",
+                      transform=axis.transAxes, color="#495763", fontsize=9)
+        else:
+            axis.set_ylim(bottom=0)
+        axis.set_xlim(0, updates[-1])
+        axis.ticklabel_format(axis="y", style="sci", scilimits=(-2, 3))
+        axis.set_xlabel("SGD updates")
+        axis.grid(axis="y", lw=0.5, alpha=0.25)
+        axis.spines[["top", "right"]].set_visible(False)
+    axes[0].set_ylabel("Excess mean-label loss")
+    axes[0].legend(frameon=False, ncol=2, loc="upper left", fontsize=8)
+    caption = f"Mean ± 1 SD across {n_seeds} paired seeds" if n_seeds > 1 else "One paired seed"
+    chart.supxlabel(f"{caption}. Shaded interval shows the post-decay window. "
+                  "Panels use separate vertical scales.", fontsize=8.5, color="#425363")
+    _save_pair(chart, path)
