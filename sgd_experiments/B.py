@@ -10,7 +10,6 @@ from pathlib import Path
 import torch
 
 if __package__ in (None, ""):
-    # Allow VS Code's Run Python File as well as python -m sgd_experiments.B.
     sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from sgd_experiments.core_model import (
@@ -23,50 +22,21 @@ from sgd_experiments.core_model import (
     shared_minimum_datasets,
 )
 
-# Experiment settings; edit these values or pass a complete dictionary to run().
 DEFAULT_CONFIG = {
     "seeds": (0, 1, 2, 3, 4),
     "n_points": 129,
     "x_min": -5.0,
     "x_max": 5.0,
     "hidden_widths": (32, 32),
-    "steps": 5000,
+    "steps": 3000,
     "learning_rate": 0.02,
     "train_batch_size": 16,
-    "minibatch_sizes": (1, 4, 16, 64),
-    "num_minibatch": 4096,
-    "chunk_size": 256,
+    "minibatch_sizes": (4, 16, 64),
+    "num_minibatch": 1000,
+    "chunk_size": 500,
     "checkpoint_every": 1000,
     "delta": 0.1,
 }
-
-
-def validate_config(config: dict) -> None:
-    unknown = config.keys() - DEFAULT_CONFIG.keys()
-    if unknown:
-        raise ValueError(f"Unknown configuration settings: {', '.join(sorted(unknown))}")
-    if not config["seeds"] or len(set(config["seeds"])) != len(config["seeds"]):
-        raise ValueError("Provide at least one seed, without duplicates.")
-    if any(seed < 0 or seed >= 2**63 - 3_000_000 for seed in config["seeds"]):
-        raise ValueError("Seeds must be nonnegative and below 2**63 - 3000000.")
-    if config["n_points"] < 2 or not math.isfinite(config["x_min"]) or not math.isfinite(config["x_max"]):
-        raise ValueError("Need at least two points and finite input bounds.")
-    if config["x_min"] >= config["x_max"]:
-        raise ValueError("x_min must be less than x_max.")
-    if not config["hidden_widths"] or any(width < 1 for width in config["hidden_widths"]):
-        raise ValueError("Provide positive hidden-layer widths.")
-    if min(config["steps"], config["train_batch_size"], config["checkpoint_every"]) < 1:
-        raise ValueError("Steps, batch size and checkpoint interval must be positive.")
-    if not math.isfinite(config["learning_rate"]) or config["learning_rate"] <= 0:
-        raise ValueError("The learning rate must be finite and positive.")
-    if not math.isfinite(config["delta"]) or config["delta"] <= 0:
-        raise ValueError("delta must be finite and positive.")
-    if config["num_minibatch"] < 2 or not config["minibatch_sizes"] or any(m < 1 for m in config["minibatch_sizes"]):
-        raise ValueError("Need positive measurement batch sizes and at least two draws.")
-    if len(set(config["minibatch_sizes"])) != len(config["minibatch_sizes"]):
-        raise ValueError("Measurement batch sizes must be distinct.")
-    if config["chunk_size"] < 1:
-        raise ValueError("chunk_size must be positive.")
 
 
 def write_csv(path: Path, rows: list[dict]) -> None:
@@ -89,6 +59,8 @@ def measure(
     task: str,
     condition: str,
     sampling_seed: int,
+    paired: bool = False,
+    compare_pairs: bool = False,
 ) -> list[dict]:
     # First, we calculate a loss gradient for every record in respect to all model parameters, which is stored in the variable gradients
     gradients = per_example_gradients(model, x, y)
@@ -96,26 +68,34 @@ def measure(
     full_gradient_norm = gradients.mean(dim=0).norm().item()
     with torch.no_grad():
         loss = half_squared_loss(model(x), y).item() # Then we calculate the full dataset loss here.
+    # Only the row selection changes between the two conflict measurements.
+    sizes = config["minibatch_sizes"]
+    samplers = [(condition, sizes, paired)]
+    if compare_pairs:
+        even_sizes = tuple(size for size in sizes if size % 2 == 0)
+        if even_sizes:
+            samplers.append(("paired_active_conflict", even_sizes, True))
     rows = []
-    for estimate in estimate_noise(
-        gradients=gradients,
-        minibatch_sizes=config["minibatch_sizes"],
-        num_minibatch=config["num_minibatch"],
-        seed=sampling_seed,
-        chunk_size=config["chunk_size"],
-    ):
-        row = {
-            "task": task,
-            "condition": condition,
-            "seed": seed,
-            "step": step,
-            "loss": loss,
-            "full_gradient_norm": full_gradient_norm,
-            "minibatch_size": estimate["minibatch_size"],
-            "measured_noise": estimate["measured_noise"],
-            "predicted_noise": estimate["predicted_noise"],
-        }
-        rows.append(row)
+    for label, batch_sizes, use_pairs in samplers:
+        for estimate in estimate_noise(
+            gradients=gradients,
+            minibatch_sizes=batch_sizes,
+            num_minibatch=config["num_minibatch"],
+            seed=sampling_seed,
+            chunk_size=config["chunk_size"],
+            paired=use_pairs,
+        ):
+            rows.append({
+                "task": task,
+                "condition": label,
+                "seed": seed,
+                "step": step,
+                "loss": loss,
+                "full_gradient_norm": full_gradient_norm,
+                "minibatch_size": estimate["minibatch_size"],
+                "measured_noise": estimate["measured_noise"],
+                "predicted_noise": estimate["predicted_noise"],
+            })
     return rows
 
 
@@ -141,9 +121,23 @@ def summarize(rows: list[dict]) -> list[dict]:
     return summary
 
 
-def run(config: dict, output_dir: Path, make_plots: bool = True) -> list[dict]:
-    # First, we simply prepare the experiment by validating the config and creating an output folder
-    validate_config(config)
+def run_paired_conflict(config: dict, output_dir: Path, make_plots: bool = True) -> list[dict]:
+    """Run A unchanged; compare B conditions at even batch sizes using whole pairs."""
+    return run(config, output_dir, make_plots, paired_conflict=True)
+
+
+def run(
+    config: dict, output_dir: Path, make_plots: bool = True, 
+    paired_conflict: bool = False, compare_sampling: bool = False,
+) -> list[dict]:
+    if paired_conflict and compare_sampling:
+        raise ValueError("Choose either paired-only sampling or a comparison, not both.")
+    b_config = config
+    if paired_conflict:
+        even_sizes = tuple(size for size in config["minibatch_sizes"] if size % 2 == 0)
+        if not even_sizes:
+            raise ValueError("Paired conflict measurements need at least one even minibatch size.")
+        b_config = {**config, "minibatch_sizes": even_sizes}
     output_dir = output_dir.resolve()
     output_dir.mkdir(parents=True, exist_ok=True)
     
@@ -155,11 +149,11 @@ def run(config: dict, output_dir: Path, make_plots: bool = True) -> list[dict]:
     x = torch.linspace(config["x_min"], config["x_max"], config["n_points"], dtype=torch.float64).reshape(-1, 1)
     y = runge(x)
 
-    # dense_x is used to plot the fitted curve later
-    dense_x = torch.linspace(config["x_min"], config["x_max"], 1001, dtype=torch.float64).reshape(-1, 1)
-
     measurement_rows: list[dict] = []
     fit_rows: list[dict] = []
+    dense_x = None
+    if make_plots and not compare_sampling:
+        dense_x = torch.linspace(config["x_min"], config["x_max"], 1001, dtype=torch.float64).reshape(-1, 1)
 
     # Now, we create a seperate run for each seed
     for seed in config["seeds"]:
@@ -167,7 +161,7 @@ def run(config: dict, output_dir: Path, make_plots: bool = True) -> list[dict]:
         # Here we set up the model, optimizer, and training loop
         model = RungeMLP(config["hidden_widths"])
         optimizer = torch.optim.SGD(model.parameters(), lr=config["learning_rate"], momentum=0.0, weight_decay=0.0)
-        training_generator = torch.Generator().manual_seed(seed + 1_000_000)
+        training_generator = torch.Generator().manual_seed(seed + 100)
         checkpoints = set(range(0, config["steps"] + 1, config["checkpoint_every"])) | {config["steps"]}
         checkpoint_dir = output_dir / "checkpoints" / f"seed_{seed}"
         model.train()
@@ -187,7 +181,7 @@ def run(config: dict, output_dir: Path, make_plots: bool = True) -> list[dict]:
                 save_checkpoint(model, checkpoint_dir / name, seed, step)
                 measurement_rows.extend(measure(
                     model, x, y, config, seed, step, "A", "runge",
-                    sampling_seed=seed + 2_000_000 + step,
+                    sampling_seed=seed + 100 + step,
                 ))
 
                 # Build B's targets from this checkpoint's predictions and
@@ -195,11 +189,15 @@ def run(config: dict, output_dir: Path, make_plots: bool = True) -> list[dict]:
                 datasets = shared_minimum_datasets(model, x, config["delta"])
                 for condition, (condition_x, condition_y) in datasets.items():
                     measurement_rows.extend(measure(
-                        model, condition_x, condition_y, config, seed, step, "B", condition,
-                        sampling_seed=seed + 3_000_000 + step,
+                        model, condition_x, condition_y, b_config, seed, step, "B", condition,
+                        sampling_seed=seed + 100 + step,
+                        paired=paired_conflict,
+                        compare_pairs=compare_sampling and condition == "active_conflict",
                     ))
 
         # Keep fitted-curve data in memory for A's appendix figure.
+        if dense_x is None:
+            continue
         model.eval()
         with torch.no_grad():
             predictions = model(dense_x)
@@ -215,17 +213,20 @@ def run(config: dict, output_dir: Path, make_plots: bool = True) -> list[dict]:
         for row in summary if row["task"] == "B" and row["condition"] == "exact_fit"
     }
     for row in summary:
-        if row["task"] != "B" or row["condition"] != "active_conflict":
+        if row["task"] != "B" or row["condition"] == "exact_fit":
             continue
         exact_fit = exact_fit_rows[(row["step"], row["minibatch_size"])]
         print(
             f"step={row['step']} | minibatch_size={row['minibatch_size']} | "
             f"exact_fit_noise={exact_fit['measured_noise_mean']:.6g} | "
-            f"conflicting_noise={row['measured_noise_mean']:.6g} | "
-            f"expected_noise={row['predicted_noise_mean']:.6g}",
+            f"{row['condition']}_noise={row['measured_noise_mean']:.6g} | "
+            f"independent_sampling_prediction={row['predicted_noise_mean']:.6g}",
             flush=True,
         )
-    if make_plots:
+    if make_plots and compare_sampling:
+        from sgd_experiments.plotting import plot_conflict_noise
+        plot_conflict_noise(output_dir, summary)
+    elif make_plots:
         from sgd_experiments.plotting import plot_results
         plot_results(output_dir, fit_rows, summary)
     return summary
@@ -242,7 +243,8 @@ def main() -> None:
     if output_dir is None:
         output_dir = Path("results") / f"run_{datetime.now():%Y%m%d_%H%M%S_%f}"
     try:
-        run(DEFAULT_CONFIG, output_dir)
+        print(f"Shared checkpoints and results: {output_dir}", flush=True)
+        run(DEFAULT_CONFIG, output_dir, compare_sampling=True)
     except (ValueError, FileExistsError) as error:
         parser.error(str(error))
 

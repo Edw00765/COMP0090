@@ -36,7 +36,7 @@ def trainable_parameters(model: nn.Module) -> tuple[nn.Parameter, ...]:
     return parameters
 
 # This function computes the gradient of output with respect to the model's parameters, then combines all those gradients into one vector.
-def _flat_gradient(output: Tensor, parameters: tuple[nn.Parameter, ...]) -> Tensor:
+def get_gradients(output: Tensor, parameters: tuple[nn.Parameter, ...]) -> Tensor:
     gradients = torch.autograd.grad(output, parameters) # calculates the derivatives of a scalar output, with respect to the parameters
     return torch.cat([gradient.reshape(-1) for gradient in gradients]).detach()
 
@@ -48,7 +48,7 @@ def per_example_gradients(model: nn.Module, x: Tensor, y: Tensor) -> Tensor:
     with torch.enable_grad():
         # Here we go through the dataset one example at a time and calculate that example's loss gradient, and save the gradient vector in a list called rows.
         rows = [
-            _flat_gradient(
+            get_gradients(
                 half_squared_loss(model(x_i.unsqueeze(0)), y_i.unsqueeze(0)),
                 parameters,
             )
@@ -62,7 +62,7 @@ def prediction_jacobian(model: nn.Module, x: Tensor) -> Tensor:
     parameters = trainable_parameters(model)
     with torch.enable_grad():
         return torch.stack([
-            _flat_gradient(model(x_i.unsqueeze(0)).squeeze(), parameters)
+            get_gradients(model(x_i.unsqueeze(0)).squeeze(), parameters)
             for x_i in x
         ])
     # This returns the jacobian matrix, where each column corresponds to a parameter, showing how the prediction changes with respect to the parameter
@@ -82,12 +82,12 @@ def shared_minimum_datasets(model: nn.Module, x: Tensor, delta: float = 0.1) -> 
         "active_conflict": (repeated_x, conflict_y),
     }
 
-
 # This function estimates the noise in the gradient by drawing multiple minibatches from the dataset and calculating the variance
 # minibatch_sizes is the sizes of minibatches we want to draw from the whole sample
 # num_minibatch is the number of minibatches we want to draw for each size
 # chunk_size is simply the number of minibatches we want to draw at once to manage memory and speed
-def estimate_noise(gradients: Tensor, minibatch_sizes: tuple[int, ...], num_minibatch: int, seed: int, chunk_size: int = 256,
+def estimate_noise(gradients: Tensor, minibatch_sizes: tuple[int, ...], num_minibatch: int, seed: int, chunk_size: int = 500,
+                    paired: bool = False,
 ) -> list[dict[str, int | float]]:
     if gradients.device.type != "cpu" or not torch.isfinite(gradients).all():
         raise ValueError("gradients must be finite CPU tensors.")
@@ -98,7 +98,8 @@ def estimate_noise(gradients: Tensor, minibatch_sizes: tuple[int, ...], num_mini
     generator = torch.Generator(device="cpu").manual_seed(seed)
     num_gradients = len(gradients)
     full_gradient = gradients.mean(dim=0)
-    covariance_trace = (gradients - full_gradient).square().sum(dim=1).mean().item() # This calculates the theoretical noise, which is the avg squared distance of each gradient from mean gradient.
+    centered = gradients - full_gradient
+    noise_scale = centered.square().sum(dim=1).mean().item()
     estimates = []
 
 
@@ -106,7 +107,12 @@ def estimate_noise(gradients: Tensor, minibatch_sizes: tuple[int, ...], num_mini
         minibatch_noises = [] # This will store the measured noise for each minibatch we draw, each value is the squared difference between one minibatch's average gradient and the full batch gradient
         for start in range(0, num_minibatch, chunk_size):
             sample_count = min(chunk_size, num_minibatch - start)
-            indices = torch.randint(num_gradients, (sample_count, minibatch_size), generator=generator) # This randomly selects indices of the gradient to form a minibatch, and does this for the number of samples we want to draw
+            if paired:
+                pair_ids = torch.randint(num_gradients // 2, (sample_count, minibatch_size // 2), generator=generator)
+                first = 2 * pair_ids
+                indices = torch.stack((first, first + 1), dim=-1).flatten(start_dim=1)
+            else:
+                indices = torch.randint(num_gradients, (sample_count, minibatch_size), generator=generator)
             
             indices_count = torch.zeros((sample_count, num_gradients), dtype=gradients.dtype) # This creates a tensor to count how many times each gradient is selected in that one minibatch
             indices_count.scatter_add_(1, indices, torch.ones_like(indices, dtype=gradients.dtype)) # For every index selected, we add 1 to the corresponding position in indices_count, so we know how many times each gradient was selected in that minibatch
@@ -117,7 +123,7 @@ def estimate_noise(gradients: Tensor, minibatch_sizes: tuple[int, ...], num_mini
             "minibatch_size": minibatch_size,
             "num_minibatch": num_minibatch,
             "measured_noise": squared_distances.mean().item(),
-            "predicted_noise": covariance_trace / minibatch_size,
+            "predicted_noise": noise_scale / minibatch_size,
             "mc_standard_error": (squared_distances.std(unbiased=True) / num_minibatch**0.5).item(),
         })
     return estimates
