@@ -42,8 +42,9 @@ def get_gradients(output: Tensor, parameters: tuple[nn.Parameter, ...]) -> Tenso
 
 # This function is used to compute a seperate loss gradient for every dataset record
 def per_example_gradients(model: nn.Module, x: Tensor, y: Tensor) -> Tensor:
-    if x.ndim != 2 or x.shape[1] != 1 or len(x) == 0 or x.shape != y.shape:
-        raise ValueError("Inputs and targets must have equal nonempty (N, 1) shapes.")
+    # Inputs can have any number of features (N, d); targets are one number per record (N, 1).
+    if x.ndim != 2 or len(x) == 0 or y.shape != (len(x), 1):
+        raise ValueError("Inputs must be a nonempty (N, d) tensor and targets (N, 1).")
     parameters = trainable_parameters(model) # we fetch the parameters that we want to differentiate in respect to
     with torch.enable_grad():
         # Here we go through the dataset one example at a time and calculate that example's loss gradient, and save the gradient vector in a list called rows.
@@ -57,7 +58,7 @@ def per_example_gradients(model: nn.Module, x: Tensor, y: Tensor) -> Tensor:
     return torch.stack(rows) # One row will be one input's loss gradient
 
 # This function calculates the derivative of one prediction with respect to every trainable parameter, essentially telling us how
-# the prediction would change if we changed each parameter.
+# the prediction would change if we changed each parameter. x can be (N, 1) or (N, d); the model must output one number per input.
 def prediction_jacobian(model: nn.Module, x: Tensor) -> Tensor:
     parameters = trainable_parameters(model)
     with torch.enable_grad():
