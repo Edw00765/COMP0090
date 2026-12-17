@@ -15,7 +15,7 @@ import torch
 if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from sgd_experiments.B import DEFAULT_CONFIG, validate_config
+from sgd_experiments.B import DEFAULT_CONFIG
 from sgd_experiments.core_model import (
     estimate_noise,
     half_squared_loss,
@@ -122,7 +122,6 @@ def load_reference(ab_dir, seed, config):
 
 
 def collect_measurements(config, ab_dir):
-    validate_config(config)
     torch.set_num_threads(1)
     torch.use_deterministic_algorithms(True)
     runge_x = torch.linspace(
@@ -254,7 +253,6 @@ def sample_relu_noise(grads, avg_grad, m, seed_id, n_batches):
 
 
 def collect_c2(config):
-    validate_config(config)
     torch.set_num_threads(1)
 
     gap = config["delta"]

@@ -152,7 +152,7 @@ def run(
     measurement_rows: list[dict] = []
     fit_rows: list[dict] = []
     dense_x = None
-    if make_plots and not compare_sampling:
+    if make_plots:
         dense_x = torch.linspace(config["x_min"], config["x_max"], 1001, dtype=torch.float64).reshape(-1, 1)
 
     # Now, we create a seperate run for each seed
@@ -224,8 +224,9 @@ def run(
             flush=True,
         )
     if make_plots and compare_sampling:
-        from sgd_experiments.plotting import plot_conflict_noise
+        from sgd_experiments.plotting import plot_a_fit, plot_conflict_noise
         plot_conflict_noise(output_dir, summary)
+        plot_a_fit(output_dir, fit_rows)
     elif make_plots:
         from sgd_experiments.plotting import plot_results
         plot_results(output_dir, fit_rows, summary)

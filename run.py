@@ -12,6 +12,7 @@ from itertools import product
 from pathlib import Path
 
 from plotting_png import png_paths
+from sgd_experiments.B import DEFAULT_CONFIG as B_CONFIG
 from sgd_experiments.vote_runner import (
     EXTRA, TIME_FORMAT, VoteOptions, add_vote_options, run_stamp, run_votes,
 )
@@ -20,7 +21,7 @@ from sgd_experiments.vote_runner import (
 ROOT = Path(__file__).resolve().parent
 RESULTS = ROOT / "results"
 FIGURES = {
-    "A": ("task_a_fit", "task_a_gradient_diagnostics"),
+    "A": ("task_a_fit",),
     "B": ("task_b_noise",),
     "C1": ("task_c_noise",),
     "C2": ("C2/task_c2_noise",),
@@ -32,14 +33,16 @@ FIGURES = {
     "G": ("noise_gap", "per_image"),
 }
 GROUPS = {
-    "A": ("runge",), "B": ("exact_fit", "active_conflict"),
+    "A": ("runge",), "B": ("exact_fit", "active_conflict", "paired_active_conflict"),
     "C1": ("centre", "edge"), "C2": ("inactive", "active"),
     "D": ("mean_labels", "individual_votes"), "D2": ("exact", "imperfect"),
     "D3": ("",), "E": ("exact", "imperfect"),
     "F": ("binary",), "G": ("softmax",),
 }
-STEPS = tuple(range(0, 5001, 1000))
+# A, B and C1 follow B.py's settings; the vote experiments use 1, 4, 16 and 64.
+STEPS = tuple(range(0, B_CONFIG["steps"] + 1, B_CONFIG["checkpoint_every"]))
 BATCHES = (1, 4, 16, 64)
+RUNGE_BATCHES = tuple(B_CONFIG["minibatch_sizes"])
 
 
 def settings(folder, name="config.json"):
@@ -98,7 +101,8 @@ def complete(folder, task):
             found = {(r["regime"], r["condition"]) for r in rows}
         else:
             steps = STEPS if task in ("A", "B") else (0,)
-            wanted = set(product(GROUPS[task], BATCHES, steps))
+            batches = RUNGE_BATCHES if task in ("A", "B", "C1", "C2") else BATCHES
+            wanted = set(product(GROUPS[task], batches, steps))
             found = {(r.get("condition", r.get("regime", "")),
                       int(r.get("minibatch_size", r.get("batch_size"))),
                       int(r["step"]) if task in ("A", "B") else 0) for r in rows}
@@ -130,8 +134,6 @@ def complete(folder, task):
 
 
 def images(folder, stem):
-    if stem == "task_b_noise":
-        return [folder / f"{stem}_page_{i + 1}.png" for i in range(len(STEPS))]
     return [folder / (stem + ".png")]
 
 

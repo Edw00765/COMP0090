@@ -1,0 +1,113 @@
+\documentclass[11pt]{article}
+\usepackage[margin=2.2cm]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs,array}
+\usepackage[dvipsnames]{xcolor}
+\usepackage[colorlinks=true,urlcolor=RoyalBlue,linkcolor=RoyalBlue]{hyperref}
+\usepackage{enumitem}
+\usepackage[most]{tcolorbox}
+\setlist{nosep,leftmargin=1.4em}
+\setlength{\parindent}{0pt}\setlength{\parskip}{5pt}
+\newcommand{\new}{\textcolor{white}{\colorbox{OliveGreen}{\scriptsize\bfseries NEW}}\ }
+\newcommand{\chg}{\textcolor{white}{\colorbox{BurntOrange}{\scriptsize\bfseries CHANGED}}\ }
+\newcommand{\same}{\textcolor{white}{\colorbox{Gray}{\scriptsize\bfseries SAME}}\ }
+\newtcolorbox{why}{colback=RoyalBlue!5,colframe=RoyalBlue!60,boxrule=0.6pt,arc=2pt,left=6pt,right=6pt,top=4pt,bottom=4pt}
+
+\begin{document}
+{\small\textsc{COMP0090 Group Project / Proposed revision of the detailed framework (v2, for discussion)}}
+
+{\LARGE\bfseries When Does Minibatch SGD Noise Vanish?}\par\vspace{2pt}
+{\large Real-data version}
+
+\textbf{Research question (unchanged).} Goodfellow, Bengio and Courville describe minibatch sampling noise as something that ``does not vanish even when we arrive at a minimum'' (\emph{Deep Learning}, \S8.3.1, p.~290), and use it to justify decaying the learning rate. We test whether this is inevitable, explain what controls the noise, and check whether learning-rate decay is only needed when it is present.
+
+\begin{why}
+\textbf{What changes from v1 and why.}
+\begin{enumerate}
+\item In the 3 Dec call the professor said he prefers experiments on \textbf{real-world data}. In v1, only D (30 images) uses real data.
+\item So \textbf{D becomes the main experiment} and is scaled up from 30 images to several hundred or more.
+\item \textbf{New experiment H} tests what the claim is \emph{used for}: does learning-rate decay help only when the noise is present?
+\item \textbf{A, B, C and E stay} as the controlled ``mechanism'' part, shown compactly (one figure and one table) so the real-data results get the main space.
+\item \textbf{Rigour:} several seeds with error bars everywhere, and we state which parameters the Jacobian covers.
+\end{enumerate}
+F and G stay as backups. Proposed verdict: \textbf{refine} the claim (the noise persists at a minimum only when per-example gradients disagree, with a size set by the Jacobian).
+\end{why}
+
+\section*{Common measurement protocol \same}
+At each checkpoint, freeze the parameters and compute the full-batch gradient $\bar g$. Draw independent minibatches with replacement at batch sizes $m\in\{1,4,16,64\}$ and measure
+\[
+V_m=\mathbb{E}\,\big\|g_B-\bar g\big\|_2^2 ,
+\qquad\text{theory: } V_m=\frac{\operatorname{tr}\operatorname{Cov}(g_i)}{m}.
+\]
+Report the training loss, $\|\bar g\|$, and measured vs.\ predicted $V_m$. Same loss scaling (half squared error) and trainable parameter set within each comparison.
+\chg Repeat every measurement over \textbf{5 seeds} (different minibatch draws; for trained models, also different initialisations) and report mean $\pm$ standard deviation.
+
+\section*{Part 1. Mechanism on controlled data (A, B, C, E)}
+
+\textbf{A. Runge regression baseline \same} Small ReLU MLP on $r(x)=1/(1+x^2)$ with plain SGD. Save checkpoints. Builds the pipeline and gives the checkpoint $\theta^*$ used in B, C and E. \emph{In the report: one sentence plus the fitted curve in the appendix.}
+
+\textbf{B. Shared-minimum counterexample \same} At $\theta^*$ with predictions $c_i$: exact fit $(c_i,c_i)$ vs.\ active conflict $(c_i-\delta,\,c_i+\delta)$, $\delta=0.1$. Both datasets share the minimiser because the extra $\tfrac12\delta^2$ is constant in $\theta$. Expected: zero noise vs.\ positive noise.
+\chg We state openly that the exact-fit half agrees with Ma, Bassily \& Belkin (2018). Our contribution starts with C, E and D. The 30-image 8$\times$8 digit run is dropped, since the new D covers real data better.
+
+\textbf{C. Conflict location and Jacobian prediction \same} 32 central vs.\ 32 edge conflicts on a 129-point grid. Predicted
+\[
+V_m=\frac{1}{mN}\sum_{i\in S}\delta^2\|J_i\|_2^2 .
+\]
+Compare measured and predicted noise and their ratio.
+
+\textbf{E. Active vs.\ inactive ReLU \same} Same conflicts moved to inputs where every hidden ReLU is off (output bias fixed), so $J_i=0$. Expected: nonzero residuals but zero noise.
+
+\textbf{Report format \chg} One figure: measured vs.\ predicted $V_{16}$ for exact fit / central / edge / inactive, with error bars. One table: all four batch sizes and $\|\bar g\|$.
+
+\section*{Part 2. Real images and human votes (main results)}
+
+\textbf{D. CIFAR-10H, scaled up \chg} CIFAR-10H gives about 50 human votes for each of the 10{,}000 CIFAR-10 test images (\href{https://github.com/jcpeterson/cifar-10h}{dataset release}). Votes are converted to cat vs.\ non-cat. As in v1: frozen CNN feature extractor, small ReLU MLP head with one scalar output, squared loss, and $p_i$ = fraction of cat votes.
+\begin{itemize}
+\item \textbf{Size.} Use $N$ in the hundreds to low thousands (e.g.\ 500, then 2000 if time allows) instead of 30. Pick images so that both unanimous ($p_i\in\{0,1\}$) and ambiguous images are present.
+\item \textbf{Conditions (same as v1).} Individual votes (one record per vote) vs.\ mean label (the same records, each target replaced with $p_i$). This keeps each image's sampling weight.
+\item \textbf{Shared minimum.} Fit the head to the $p_i$ (final-layer least squares on fixed hidden features). An exact fit needs a hidden width of at least about $N$, so increase the width with $N$. Report the maximum residual and $\|\bar g\|$. If the fit is not exact, report the remaining mean-label noise as a measured floor.
+\item \textbf{Prediction.} At an exact fit, a vote record with label $y\in\{0,1\}$ has residual $p_i-y$. Over the $v_i$ votes on image $i$ the mean squared residual is $p_i(1-p_i)$, so
+\[
+V_m=\frac{1}{m\,R}\sum_{i} v_i\,p_i(1-p_i)\,\|J_i\|_2^2,\qquad R=\sum_i v_i .
+\]
+This is C's formula with $\delta^2$ replaced by the real disagreement $p_i(1-p_i)$. \textit{(For the maths owner to check.)}
+\item \textbf{New figure.} For each image, plot its measured noise contribution against $p_i(1-p_i)\|J_i\|^2$. Unanimous images should sit at zero. Ambiguous images with a large $\|J_i\|$ should contribute most.
+\item \textbf{Limitation to state.} $J_i$ covers only the trainable head, because the CNN is frozen. Optional extension: also unfreeze the last convolutional block and repeat.
+\end{itemize}
+
+\textbf{H. Does learning-rate decay help only when there is noise? \new}
+This tests the reason Goodfellow gives for the claim. Use D's setting.
+\begin{itemize}
+\item \textbf{Setup.} Train the head from the \emph{same} initialisation with minibatch SGD ($m=16$) for a fixed number of steps. \emph{Simplest version:} train only the final layer on fixed hidden features. The problem is then a convex least-squares fit with a known minimum.
+\item \textbf{Conditions.} $\{$mean labels, individual votes$\}\times\{$constant $\eta$, Goodfellow's linear decay from $\varepsilon_0$ to $\varepsilon_\tau=0.01\,\varepsilon_0$ over $\tau$ steps$\}$, with 5 seeds each. Choose $\varepsilon_0$ from a short learning-rate sweep.
+\item \textbf{Measure.} The excess loss $L(\theta_t)-L_{\min}$ over training. $L_{\min}$ is known in both conditions because they share the minimiser: for the votes, $L_{\min}$ is higher by the constant $\tfrac12\cdot\frac1R\sum_i v_i p_i(1-p_i)$.
+\item \textbf{Prediction.} Mean labels: constant $\eta$ already reaches the minimum, so decay is not needed. Individual votes: constant $\eta$ levels off at an excess loss that grows with $\eta$ (the jitter), and decay removes it. If this holds, decay is needed exactly when the claim's noise is present.
+\end{itemize}
+
+\section*{Backups \same}
+\textbf{F. Binary cross-entropy.} Repeat D with a logit and BCE, using images with $0<p_i<1$.
+\textbf{G. Softmax cross-entropy.} Ten classes with label smoothing so the mean vote distribution has finite logits.
+
+\section*{Proposed report layout (4 main pages)}
+\begin{center}\small
+\begin{tabular}{>{\raggedright}p{3.2cm}p{11.6cm}}
+\toprule
+Section & Content \\ \midrule
+Claim and sources & Goodfellow quote, Robbins--Monro/Bottou (why decay), Ma et al.\ 2018 (the interpolation counter-argument). \\
+Reasoning & Lemma: at a minimum, the noise is zero iff every per-example gradient is zero. The $\delta^2\|J\|^2$ and $p(1-p)\|J\|^2$ predictions. \\
+Mechanism & B, C, E: one figure and one table. \\
+Real data (main) & D: noise vs.\ batch size and the per-image figure. H: excess-loss curves, constant vs.\ decay. \\
+Conclusion & Refine: when the claim holds, what sets the size of the noise, when decay is needed. Limitations: frozen features, squared loss (F/G), the size of $N$. \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\section*{Questions for the group}
+\begin{enumerate}
+\item Are we happy to make D and H the main results and compress A, B, C and E?
+\item What $N$ for D is realistic on our compute? Which pretrained feature extractor should we use?
+\item Who codes H? It reuses D's features and the shared measurement function.
+\item Does the maths owner agree with the $p_i(1-p_i)\|J_i\|^2$ prediction and the shifted $L_{\min}$ for H?
+\end{enumerate}
+
+\end{document}

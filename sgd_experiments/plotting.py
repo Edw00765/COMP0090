@@ -38,7 +38,8 @@ def _group_bands(rows: list[dict], x_key: str, y_key: str):
     return x, mean, std
 
 
-def plot_results(output_dir: Path, fits: list[dict], summary: list[dict]) -> None:
+# A's appendix figure: the network's fitted curve (mean +/- 1 SD over seeds) against the Runge target.
+def plot_a_fit(output_dir: Path, fits: list[dict]) -> None:
     plt.rcParams.update({"font.size": 10, "axes.spines.top": False, "axes.spines.right": False})
     seed_count = len({row["seed"] for row in fits})
     band_label = f"Mean +/- 1 SD ({seed_count} seeds)"
@@ -51,6 +52,9 @@ def plot_results(output_dir: Path, fits: list[dict], summary: list[dict]) -> Non
     axis.legend()
     _save(figure, output_dir, "task_a_fit")
 
+
+def plot_results(output_dir: Path, fits: list[dict], summary: list[dict]) -> None:
+    plot_a_fit(output_dir, fits)
     a_rows = sorted(
         (row for row in summary if row["task"] == "A" and row["minibatch_size"] == 16),
         key=lambda row: row["step"],
