@@ -267,7 +267,7 @@ def run(experiments, rerun=False, *, output_dir=None, timestamp=None, **options)
 def parameters(folder, task, rows):
     seeds = rows[0]["n_seeds"]
     if task in ("A", "B", "C1", "C2"):
-        return f"{seeds} seeds · 4,096 draws per batch size"
+        return f"{seeds} seeds · 1,000 draws per batch size"
     cfg = settings(folder)
     n = cfg["n_images"]
     if task == "D":
