@@ -1,5 +1,11 @@
-"""Experiment D. Real images and human votes (CIFAR-10H): is SGD noise at a shared minimum
-predicted by p(1-p) * ||J||^2?"""
+"""
+Experiment D. Real images and human votes (CIFAR-10H): is SGD noise at a shared minimum
+predicted by p(1-p) * ||J||^2?
+We train a ReLU head on frozen ResNet-18 features and use least squares
+to fit the proportion of cat votes for each image exactly.
+We compare individual votes and mean labels at the shared minimum
+and check whether the measured noise agrees with the Jacobian prediction.
+"""
 
 import argparse
 import json
