@@ -1,3 +1,10 @@
+"""
+# Experiments C1 and C2: The role of the prediction Jacobian in gradient noise.
+# C1 moves the same number of conflicting label pairs between the centre
+# and edges of the Runge input grid while keeping the risk function unchanged.
+# C2 uses a single ReLU unit to show that gradient noise can vanish
+# even with conflicting labels when the unit is inactive.
+"""
 import argparse
 import csv
 import json
