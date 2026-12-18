@@ -6,3 +6,4 @@ torchvision>=0.20
 PyMuPDF>=1.24.3
 ipykernel>=6
 threadpoolctl>=3
+pyarrow>=15

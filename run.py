@@ -11,7 +11,7 @@ from datetime import datetime
 from itertools import product
 from pathlib import Path
 
-from plotting_png import png_paths
+from sgd_experiments.plotting_png import png_paths
 from sgd_experiments.B import DEFAULT_CONFIG as B_CONFIG
 from sgd_experiments.vote_runner import (
     EXTRA, TIME_FORMAT, VoteOptions, add_vote_options, run_stamp, run_votes,
@@ -226,7 +226,8 @@ def rerun_selected(tasks, *, output_dir=None, timestamp=None, **options):
         args = ["--ab-dir", ab] if "C1" in parts else []
         launch(scripts / "C.py", "--part", part, "--save-config", "--output-dir", folder, *args)
     if "D" in tasks:
-        launch(scripts / "D.py", "--output-dir", paths["D"])
+        # 500 photos, as in the report (D.py alone defaults to a quick 30-photo run).
+        launch(scripts / "D.py", "--output-dir", paths["D"], "--n-images", "500", "--hidden-width", "1000")
     if selected:
         run_votes(votes, {t: paths[t] for t in selected}, stamp)
     return paths

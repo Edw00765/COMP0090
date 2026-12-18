@@ -6,10 +6,13 @@ import shutil
 import numpy as np
 import pyarrow.parquet as pq
 from PIL import Image
+import sys
+
+root=Path(__file__).resolve().parent.parent  # project root
+sys.path.insert(0,str(root))
 from sgd_experiments.D2 import choose
 
-root=Path(__file__).resolve().parent
-cache=root/"raw"
+cache=Path(__file__).resolve().parent/"raw"
 cache.mkdir(exist_ok=True)
 sources=[
  ("cifar10h-counts.npy","https://raw.githubusercontent.com/jcpeterson/cifar-10h/master/data/cifar10h-counts.npy",

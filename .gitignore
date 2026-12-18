@@ -4,4 +4,6 @@ __pycache__/
 results/
 .pytest_cache/
 data/
-!plots/data/
+data_prep/raw/
+.DS_Store
+.vscode/

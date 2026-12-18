@@ -5,8 +5,8 @@ import torch
 from torchvision import models,transforms
 from PIL import Image
 
-root=Path(__file__).resolve().parent
-data=root/"raw"
+root=Path(__file__).resolve().parent.parent  # project root
+data=Path(__file__).resolve().parent/"raw"
 weight=data/'resnet18-f37072fd.pth'
 if hashlib.sha256(weight.read_bytes()).hexdigest()!="f37072fd47e89c5e827621c5baffa7500819f7896bbacec160b1a16c560e07ec":
     raise ValueError("Unexpected ResNet-18 weights.")
