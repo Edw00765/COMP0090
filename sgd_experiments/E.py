@@ -1,3 +1,10 @@
+"""
+Experiment E: The effect of learning rate decay on SGD at a minimum.
+Starting from the exact and imperfect least-squares solutions in D2,
+we run readout-only SGD with constant and linearly decaying learning rates.
+We compare excess training loss under mean labels and individual votes
+to examine how gradient noise affects SGD near a minimum.
+"""
 import csv
 import json
 import sys
