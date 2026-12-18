@@ -331,10 +331,12 @@ def main(argv=None):
     args = vars(p.parse_args(argv))
     tasks = args.pop("tasks", None)
     rerun = args.pop("rerun", False)
+    # Only D2-G options imply those tasks and a rerun; --output-dir and --timestamp do not.
+    vote_args = {k: v for k, v in args.items() if k not in ("output_dir", "timestamp")}
     if tasks is None:
-        tasks = EXTRA if args else tuple(FIGURES)
+        tasks = EXTRA if vote_args else tuple(FIGURES)
     try:
-        return run(tasks, rerun=rerun or bool(args), **args)
+        return run(tasks, rerun=rerun or bool(vote_args), **args)
     except (OSError, ValueError, KeyError) as exc:
         p.error(str(exc))
 
