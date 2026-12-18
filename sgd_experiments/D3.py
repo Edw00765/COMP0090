@@ -1,3 +1,10 @@
+"""
+Experiment D3: The effect of the trainable parameter set on gradient noise.
+Using the exact-fit checkpoints from D2, we compare gradient noise
+for the readout alone and for the entire ReLU head.
+This isolates the contribution of the hidden-layer gradients while
+keeping the model predictions and minimum loss unchanged.
+"""
 import csv
 import sys
 from pathlib import Path
