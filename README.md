@@ -24,7 +24,7 @@ results/             Created when you run; one timestamped folder per run (not i
 | D | `D.py` | 500 CIFAR-10H images: individual votes vs mean labels | Mean labels: zero noise. Votes: noise from images people disagreed on |
 | D2 | `D2.py` | Same, with an exact vs imperfect fit | Extra noise from votes is the same either way |
 | D3 | `D3.py` | Last layer only vs hidden layer + last layer | Counting the hidden layer makes the noise about 350× larger |
-| E | `E.py` | Constant vs decaying learning rate, started at the minimum | Decay only matters when the vote noise is present |
+| E | `E.py` | Constant vs decaying learning rate, started at the minimum | Decay only helps when there is noise at the minimum (votes, or an imperfect fit); exact fit with mean labels stays at the minimum either way |
 | F | `F.py` | D2 with binary cross-entropy | Same pattern |
 | G | `G.py` | D2 with a 10-class softmax and label smoothing | Same pattern |
 
@@ -40,22 +40,24 @@ Install the dependencies from the project folder:
 python -m pip install -r requirements.txt
 ```
 
-**Notebook:** open `Run.ipynb`. In the first code cell, set `EXPERIMENTS` and `RERUN`:
+**Notebook:** open `Run.ipynb`. It already contains the tables and figures from our last full run, so you can read it without running anything.
 
-- `RERUN = False` shows the newest saved results.
-- `RERUN = True` runs the selected experiments again (about 2–3 minutes for all ten) and saves them under `results/`.
+To run it yourself, set `EXPERIMENTS` and `RERUN` in the first code cell, then click **Run All**:
 
-Then click **Run All**.
+- `RERUN = True` runs the selected experiments (about 1–2 minutes for all ten) and saves them under `results/`.
+- `RERUN = False` shows the newest results already in `results/`. On a fresh copy there are none, so run once with `RERUN = True` first.
 
 **Terminal:**
 
 ```bash
-python run.py --tasks E F G --rerun       # run and show selected experiments
-python sgd_experiments/C.py               # run one experiment on its own
+python run.py --rerun                     # run all ten experiments
+python run.py                             # show the newest saved results
+python run.py --tasks E F G --rerun       # run selected experiments
+python sgd_experiments/F.py               # run one experiment on its own
 python sgd_experiments/D.py --n-images 500 --hidden-width 1000   # D as reported
 ```
 
-C1 needs B's saved networks (`run.py` runs B first if needed). D downloads CIFAR-10, the CIFAR-10H votes and ResNet-18 weights on first use. D2, D3, E, F and G use the bundled `sgd_experiments/cifar10h_real500.npz` and run offline.
+C1 needs B's saved networks: run `B.py` before `C.py`, or use `run.py`, which does it for you. On first use, D downloads CIFAR-10 (about 170 MB), the CIFAR-10H votes and the ResNet-18 weights; later runs reuse them. D2, D3, E, F and G use the bundled `sgd_experiments/cifar10h_real500.npz` and run offline.
 
 ## Rebuilding the data file (optional)
 
