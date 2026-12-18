@@ -1,3 +1,10 @@
+"""
+Experiment D2: Gradient noise under exact and imperfect fits.
+We fit wide and narrow linear readouts on fixed random ReLU features
+using weighted least squares on CIFAR-10H vote proportions.
+Comparing individual votes with mean labels separates the noise due
+to fitting residuals from the additional noise due to human disagreement.
+"""
 import sys
 from pathlib import Path
 
