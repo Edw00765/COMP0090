@@ -1,3 +1,10 @@
+"""
+Experiment G: Gradient noise under multiclass cross-entropy.
+We extend the comparison to all ten CIFAR-10H classes and apply
+label smoothing to obtain finite logits for every class.
+We compare smoothed individual votes with smoothed mean labels
+to test whether the gradient noise difference persists in classification.
+"""
 import sys
 from pathlib import Path
 
