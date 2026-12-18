@@ -1,3 +1,10 @@
+"""
+Experiment F: Gradient noise under binary cross-entropy.
+We select CIFAR-10H images with conflicting cat and non-cat votes
+and fit the readout to the empirical log-odds of each image.
+We compare individual votes and mean labels to test whether identical
+loss functions can produce different gradient noise at the same minimum.
+"""
 import sys
 from pathlib import Path
 
