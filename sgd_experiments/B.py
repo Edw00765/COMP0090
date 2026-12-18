@@ -1,3 +1,10 @@
+"""
+Experiments A and B: Runge regression and gradient noise at a shared minimum.
+A trains a ReLU network on the Runge function and measures minibatch
+gradient noise at different training checkpoints.
+B constructs exact-fit and conflicting-label datasets at each checkpoint
+and compares gradient noise under independent and paired sampling.
+"""
 import argparse
 import csv
 import math
